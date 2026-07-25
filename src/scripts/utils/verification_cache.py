@@ -1,11 +1,10 @@
-"""Verification cache policy for the media sync workflow."""
+"""Verification cache policy for the media organizer workflow."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, TypedDict
-
 
 FILTER_POLICY_VERSION = 3
 
@@ -38,14 +37,14 @@ class CacheValidationStrategy(Protocol):
 
 
 @dataclass(frozen=True)
-class SyncUpdateDecision:
+class MediaUpdateDecision:
     """Decision object for the source->destination update policy."""
 
     should_copy: bool
     reason: str
 
 
-class SyncUpdatePolicy(Protocol):
+class MediaUpdatePolicy(Protocol):
     """Strategy contract for source/destination update decisions."""
 
     def decide(
@@ -55,11 +54,11 @@ class SyncUpdatePolicy(Protocol):
         source_path: Path,
         dest_path: Path,
         previous: VerifiedStateEntry | None,
-    ) -> SyncUpdateDecision:
+    ) -> MediaUpdateDecision:
         """Return whether to copy and why."""
 
 
-class DefaultSyncUpdatePolicy:
+class DefaultMediaUpdatePolicy:
     """Default update policy that preserves filtered destination outputs."""
 
     def decide(
@@ -69,10 +68,10 @@ class DefaultSyncUpdatePolicy:
         source_path: Path,
         dest_path: Path,
         previous: VerifiedStateEntry | None,
-    ) -> SyncUpdateDecision:
+    ) -> MediaUpdateDecision:
         del relpath
         if files_are_definitely_equal_by_stat(source_path, dest_path):
-            return SyncUpdateDecision(should_copy=False, reason="stat_match")
+            return MediaUpdateDecision(should_copy=False, reason="stat_match")
 
         source_stat = source_path.stat()
         dest_stat = dest_path.stat()
@@ -86,12 +85,12 @@ class DefaultSyncUpdatePolicy:
             )
             and source_stat.st_mtime_ns <= dest_stat.st_mtime_ns
         ):
-            return SyncUpdateDecision(
+            return MediaUpdateDecision(
                 should_copy=False,
                 reason="preserve_filtered_verified_current_policy",
             )
 
-        return SyncUpdateDecision(should_copy=True, reason="checksum_required")
+        return MediaUpdateDecision(should_copy=True, reason="checksum_required")
 
 
 class StatValidationStrategy:
@@ -136,7 +135,7 @@ class ChecksumValidationStrategy:
 
 _STAT_VALIDATION_STRATEGY = StatValidationStrategy()
 _CHECKSUM_VALIDATION_STRATEGY = ChecksumValidationStrategy()
-DEFAULT_SYNC_UPDATE_POLICY = DefaultSyncUpdatePolicy()
+DEFAULT_MEDIA_UPDATE_POLICY = DefaultMediaUpdatePolicy()
 
 
 def cache_is_eligible_for_reuse(previous: VerifiedStateEntry | None) -> bool:

@@ -1,4 +1,4 @@
-"""Configuration for the sync_media_library job.
+"""Configuration for the organize_media job.
 
 This module applies the same factory/value-object pattern as the other jobs.
 It also exposes the state-file path used by the checksum cache so already
@@ -13,19 +13,18 @@ from pathlib import Path
 
 from scripts.config.env import env_choice, env_csv, env_int, env_path
 
-
 DEFAULT_SOURCE_DIR = Path("/volume1/Torrents")
 DEFAULT_DEST_DIR = Path("/volume1/Media")
 DEFAULT_LOCK_FILE = Path("/tmp/media.lock")
 DEFAULT_LOG_DIR = Path(".logs")
-DEFAULT_STATE_FILE = Path("/volume1/Temp/.logs/sync_media_library.state.json")
+DEFAULT_STATE_FILE = Path(".logs/organize_media.state.json")
 DEFAULT_EXTENSIONS = ("mpg", "avi", "mp4", "mkv")
 DEFAULT_CACHE_VALIDATION_MODE = "stat_then_checksum"
 
 
 @dataclass(frozen=True)
-class SyncMediaLibraryConfig:
-    """Immutable value object for the media sync workflow."""
+class OrganizeMediaConfig:
+    """Immutable value object for the media organizer workflow."""
 
     script_name: str
     source_dir: Path
@@ -43,10 +42,10 @@ class SyncMediaLibraryConfig:
         return self.log_dir / f"{self.script_name}.log"
 
 
-def load_sync_media_library_config() -> SyncMediaLibraryConfig:
-    """Factory function that builds the media sync runtime configuration."""
-    return SyncMediaLibraryConfig(
-        script_name="sync_media_library",
+def load_organize_media_config() -> OrganizeMediaConfig:
+    """Factory function that builds the media organizer runtime configuration."""
+    return OrganizeMediaConfig(
+        script_name="organize_media",
         source_dir=env_path(os.environ.get("SOURCE_DIR"), DEFAULT_SOURCE_DIR),
         dest_dir=env_path(os.environ.get("DEST_DIR"), DEFAULT_DEST_DIR),
         lock_file=env_path(os.environ.get("LOCK_FILE"), DEFAULT_LOCK_FILE),

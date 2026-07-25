@@ -1,4 +1,4 @@
-"""Configuration for the organize_temp_media job.
+"""Configuration for the organize_fotos job.
 
 The organizer sorts temporary photos and videos into month-based folders and
 splits them into `raw/`, `img/`, and `vid/` subdirectories.
@@ -12,11 +12,10 @@ from pathlib import Path
 
 from scripts.config.env import env_bool, env_choice, env_csv, env_path
 
-
 DEFAULT_TEMP_DIR = Path("/volume1/Temp/Fotos")
 DEFAULT_DOWNLOADS_TEMP_DIR = Path("/volume1/Temp/Downloads")
-DEFAULT_LOCK_FILE = Path("/tmp/organize_temp_media.lock")
-DEFAULT_DOWNLOADS_LOCK_FILE = Path("/tmp/organize_temp_downloads.lock")
+DEFAULT_LOCK_FILE = Path("/tmp/organize_fotos.lock")
+DEFAULT_DOWNLOADS_LOCK_FILE = Path("/tmp/organize_downloads.lock")
 DEFAULT_LOG_DIR = Path(".logs")
 DEFAULT_CONFLICT_POLICY = "overwrite"
 DEFAULT_DESTINATION_LAYOUT = "categorized"
@@ -40,7 +39,7 @@ DEFAULT_VIDEO_EXTENSIONS = ("mov", "mp4", "avi", "3gp")
 
 
 @dataclass(frozen=True)
-class OrganizeTempMediaConfig:
+class OrganizeFotosConfig:
     """Runtime settings for temporary media organization."""
 
     script_name: str
@@ -81,16 +80,16 @@ def _parse_bool_env(value: str | None, default: bool = False) -> bool:
     return env_bool(value, default=default)
 
 
-def _load_organize_temp_config(
+def _load_organize_config(
     *,
     script_name: str,
     default_temp_dir: Path,
     default_lock_file: Path,
     default_file_extensions: tuple[str, ...],
     destination_layout: str,
-) -> OrganizeTempMediaConfig:
+) -> OrganizeFotosConfig:
     """Load shared organizer settings from environment variables."""
-    return OrganizeTempMediaConfig(
+    return OrganizeFotosConfig(
         script_name=script_name,
         temp_dir=env_path(os.environ.get("TEMP_DIR"), default_temp_dir),
         lock_file=env_path(os.environ.get("LOCK_FILE"), default_lock_file),
@@ -115,10 +114,10 @@ def _load_organize_temp_config(
     )
 
 
-def load_organize_temp_media_config() -> OrganizeTempMediaConfig:
+def load_organize_fotos_config() -> OrganizeFotosConfig:
     """Load photo organizer settings from environment variables."""
-    return _load_organize_temp_config(
-        script_name="organize_temp_media",
+    return _load_organize_config(
+        script_name="organize_fotos",
         default_temp_dir=DEFAULT_TEMP_DIR,
         default_lock_file=DEFAULT_LOCK_FILE,
         default_file_extensions=DEFAULT_FILE_EXTENSIONS,
@@ -126,10 +125,10 @@ def load_organize_temp_media_config() -> OrganizeTempMediaConfig:
     )
 
 
-def load_organize_temp_downloads_config() -> OrganizeTempMediaConfig:
+def load_organize_downloads_config() -> OrganizeFotosConfig:
     """Load downloads organizer settings from environment variables."""
-    return _load_organize_temp_config(
-        script_name="organize_temp_downloads",
+    return _load_organize_config(
+        script_name="organize_downloads",
         default_temp_dir=DEFAULT_DOWNLOADS_TEMP_DIR,
         default_lock_file=DEFAULT_DOWNLOADS_LOCK_FILE,
         default_file_extensions=DEFAULT_DOWNLOADS_FILE_EXTENSIONS,

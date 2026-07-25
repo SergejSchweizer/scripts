@@ -7,23 +7,24 @@ the helper modules keep those lower-level concerns isolated.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from dataclasses import replace
 import logging
-from pathlib import Path
 import shutil
-from typing import Callable, Protocol
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Protocol
 
-from scripts.config.organize_temp_media import (
-    OrganizeTempMediaConfig,
-    load_organize_temp_media_config,
+from scripts.config.organize_fotos import (
+    OrganizeFotosConfig,
+    load_organize_fotos_config,
 )
 from scripts.utils.file_metadata import (
+    PathTimestamps,
     apply_ownership,
     apply_path_timestamps,
     capture_path_timestamps,
-    PathTimestamps,
 )
+from scripts.utils.job import run_locked_job
 from scripts.utils.organizer_paths import (
     build_destination_dir,
     collect_matching_files,
@@ -31,10 +32,8 @@ from scripts.utils.organizer_paths import (
     collect_top_level_matching_items,
     month_folder_name,
 )
-from scripts.utils.job import run_locked_job
 
-
-ConfigLoader = Callable[[], OrganizeTempMediaConfig]
+ConfigLoader = Callable[[], OrganizeFotosConfig]
 
 
 @dataclass(frozen=True)
@@ -68,7 +67,6 @@ class SkipConflictResolver:
 
     def resolve(self, destination_path: Path, *, logger: logging.Logger) -> None:
         logger.info("Skipping file because destination exists: %s", destination_path)
-        return None
 
 
 class RenameConflictResolver:
@@ -100,7 +98,7 @@ def _build_conflict_resolver(policy: str) -> ConflictResolver:
     return OverwriteConflictResolver()
 
 
-def _build_destination_dir(source_path: Path, config: OrganizeTempMediaConfig) -> Path:
+def _build_destination_dir(source_path: Path, config: OrganizeFotosConfig) -> Path:
     """Resolve the destination directory for the configured organizer layout."""
     if config.destination_layout == "month_only":
         return config.temp_dir / month_folder_name(source_path)
@@ -112,7 +110,7 @@ def _build_destination_dir(source_path: Path, config: OrganizeTempMediaConfig) -
     )
 
 
-def _collect_items(config: OrganizeTempMediaConfig) -> list[Path]:
+def _collect_items(config: OrganizeFotosConfig) -> list[Path]:
     """Collect source items according to the configured organizer mode."""
     if config.reorganize_existing:
         return collect_matching_files(config.temp_dir, config.file_extensions)
@@ -121,7 +119,7 @@ def _collect_items(config: OrganizeTempMediaConfig) -> list[Path]:
     return collect_top_level_matching_files(config.temp_dir, config.file_extensions)
 
 
-def _build_move_plan(source_path: Path, config: OrganizeTempMediaConfig) -> MovePlan:
+def _build_move_plan(source_path: Path, config: OrganizeFotosConfig) -> MovePlan:
     """Resolve a source item into a destination and capture metadata first."""
     destination_dir = _build_destination_dir(source_path, config)
     return MovePlan(
@@ -135,7 +133,7 @@ def _build_move_plan(source_path: Path, config: OrganizeTempMediaConfig) -> Move
 def _resolve_existing_destination(
     plan: MovePlan,
     *,
-    config: OrganizeTempMediaConfig,
+    config: OrganizeFotosConfig,
     conflict_resolver: ConflictResolver,
     logger: logging.Logger,
 ) -> MovePlan | None:
@@ -171,7 +169,7 @@ def _resolve_existing_destination(
 def _execute_move_plan(
     plan: MovePlan,
     *,
-    config: OrganizeTempMediaConfig,
+    config: OrganizeFotosConfig,
     logger: logging.Logger,
 ) -> None:
     """Move one source item and restore metadata/ownership policies."""
@@ -196,7 +194,7 @@ def _execute_move_plan(
     apply_path_timestamps(plan.destination_path, plan.source_timestamps)
 
 
-def organize_files(config: OrganizeTempMediaConfig, *, logger: logging.Logger) -> int:
+def organize_files(config: OrganizeFotosConfig, *, logger: logging.Logger) -> int:
     """Run the organizer facade once and return an exit status."""
     if not config.temp_dir.exists():
         message = f"Error: temp directory does not exist: {config.temp_dir}"
@@ -252,6 +250,6 @@ def run_organizer(
 def main(*, reorganize_existing: bool | None = None) -> int:
     """Run the temporary photo organizer workflow."""
     return run_organizer(
-        load_organize_temp_media_config,
+        load_organize_fotos_config,
         reorganize_existing=reorganize_existing,
     )

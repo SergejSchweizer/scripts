@@ -7,9 +7,9 @@ paths.
 
 from __future__ import annotations
 
-from typing import IO
 import os
 from pathlib import Path
+from typing import IO, Self
 
 if os.name == "nt":
     import msvcrt
@@ -29,7 +29,7 @@ class FileLock:
         self.lock_path = lock_path
         self._handle: IO[str] | None = None
 
-    def acquire(self) -> "FileLock":
+    def acquire(self) -> Self:
         """Acquire the lock so the current job becomes the sole active run."""
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
         handle = self.lock_path.open("a+")
@@ -64,7 +64,7 @@ class FileLock:
             self._handle.close()
             self._handle = None
 
-    def __enter__(self) -> "FileLock":
+    def __enter__(self) -> Self:
         """Enter the context manager and acquire the lock."""
         return self.acquire()
 

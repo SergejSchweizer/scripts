@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import argparse
 
-from scripts.jobs.organize_temp_downloads import main as organize_temp_downloads_main
-from scripts.jobs.organize_temp_media import main as organize_temp_photos_main
-from scripts.jobs.sync_media_library import main as sync_media_library_main
+from scripts.jobs.organize_downloads import main as organize_downloads_main
+from scripts.jobs.organize_fotos import main as organize_fotos_main
+from scripts.jobs.organize_media import main as organize_media_main
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,14 +23,14 @@ def build_parser() -> argparse.ArgumentParser:
     # CLI layer stays thin and jobs own workflow behavior.
     subparsers = parser.add_subparsers(dest="command")
 
-    sync_parser = subparsers.add_parser(
-        "sync-media-library",
-        help="Sync media files into the media library and keep only English audio/subtitle streams.",
+    media_parser = subparsers.add_parser(
+        "organize-media",
+        help="Organize media files into the media library and keep only English audio/subtitle streams.",
     )
-    sync_parser.set_defaults(handler=lambda args: sync_media_library_main())
+    media_parser.set_defaults(handler=lambda args: organize_media_main())
 
     organize_parser = subparsers.add_parser(
-        "organize-temp-photos",
+        "organize-fotos",
         help="Sort temporary photo and video files into dated folders.",
     )
     organize_parser.add_argument(
@@ -39,13 +39,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also scan existing subdirectories and reorganize older folder layouts into raw/img/vid.",
     )
     organize_parser.set_defaults(
-        handler=lambda args: organize_temp_photos_main(
+        handler=lambda args: organize_fotos_main(
             reorganize_existing=args.reorganize_existing,
         )
     )
 
     downloads_parser = subparsers.add_parser(
-        "organize-temp-downloads",
+        "organize-downloads",
         help="Sort temporary downloads into dated media folders.",
     )
     downloads_parser.add_argument(
@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also scan existing subdirectories and reorganize files into month folders.",
     )
     downloads_parser.set_defaults(
-        handler=lambda args: organize_temp_downloads_main(
+        handler=lambda args: organize_downloads_main(
             reorganize_existing=args.reorganize_existing,
         )
     )

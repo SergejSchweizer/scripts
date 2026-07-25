@@ -13,6 +13,7 @@ from scripts.utils.media import (
     probe_streams,
     remove_empty_directories,
 )
+
 from ..fakes import DummyResult
 
 

@@ -2,21 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 
-class DummyLogger:
+
+class DummyLogger(logging.Logger):
     """Logger test double that accepts standard logging calls."""
 
-    def info(self, *args, **_kwargs):
-        return None
-
-    def warning(self, *args, **_kwargs):
-        return None
-
-    def error(self, *args, **_kwargs):
-        return None
-
-    def exception(self, *args, **_kwargs):
-        return None
+    def __init__(self) -> None:
+        super().__init__("dummy-test-logger")
+        self.addHandler(logging.NullHandler())
 
 
 class DummyResult:

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from pathlib import Path
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 
 from scripts.utils.extensions import has_extension
 
@@ -31,9 +31,12 @@ def collect_top_level_matching_items(root: Path, extensions: tuple[str, ...]) ->
     """Collect top-level files and unsorted directories for month-only organization."""
     matches: list[Path] = []
     for path in sorted(root.iterdir()):
-        if path.is_file() and has_extension(path, extensions, allow_wildcard=True):
-            matches.append(path)
-        elif path.is_dir() and not is_month_folder_name(path.name):
+        if (
+            path.is_file()
+            and has_extension(path, extensions, allow_wildcard=True)
+            or path.is_dir()
+            and not is_month_folder_name(path.name)
+        ):
             matches.append(path)
     return matches
 
@@ -45,7 +48,7 @@ def is_month_folder_name(name: str) -> bool:
 
 def timestamp_for_path(path: Path) -> datetime:
     """Extract the timestamp used to choose the destination month folder."""
-    return datetime.fromtimestamp(path.stat().st_mtime)
+    return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
 
 
 def month_folder_name(path: Path) -> str:

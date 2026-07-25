@@ -41,6 +41,24 @@ def test_setup_logger_uses_one_format_for_all_handlers(tmp_path: Path) -> None:
         assert handler.formatter.datefmt == LOG_DATE_FORMAT
 
 
+def test_setup_logger_rotates_weekly_and_keeps_archives_for_local_retention(
+    tmp_path: Path,
+) -> None:
+    log_file = tmp_path / ".logs" / "rotation_test.log"
+    logger = setup_script_logger("rotation_test", log_file)
+
+    file_handlers = [
+        handler
+        for handler in logger.handlers
+        if isinstance(handler, logging.handlers.TimedRotatingFileHandler)
+    ]
+
+    assert len(file_handlers) == 1
+    assert file_handlers[0].when == "W0"
+    assert file_handlers[0].interval == 7 * 24 * 60 * 60
+    assert file_handlers[0].backupCount == 0
+
+
 def test_setup_logger_handles_local_log_path_failing(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

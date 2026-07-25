@@ -1,6 +1,6 @@
 """State file helpers.
 
-This module persists sync-media verification metadata:
+This module persists media organizer verification metadata:
 it stores and restores compact JSON state so media files can be skipped when
 they are already verified under the current policy.
 """
