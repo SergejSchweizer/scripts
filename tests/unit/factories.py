@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scripts.config.organize_temp_media import OrganizeTempMediaConfig
-from scripts.config.sync_media_library import SyncMediaLibraryConfig
+from scripts.config.organize_fotos import OrganizeFotosConfig
+from scripts.config.organize_media import OrganizeMediaConfig
 
 
-def make_organize_config(tmp_path: Path) -> OrganizeTempMediaConfig:
+def make_organize_config(tmp_path: Path) -> OrganizeFotosConfig:
     """Build a deterministic organizer config for unit tests."""
-    return OrganizeTempMediaConfig(
-        script_name="organize_temp_media",
+    return OrganizeFotosConfig(
+        script_name="organize_fotos",
         temp_dir=tmp_path / "temp",
-        lock_file=tmp_path / "organize_temp_media.lock",
+        lock_file=tmp_path / "organize_fotos.lock",
         log_dir=tmp_path / ".logs",
         reorganize_existing=False,
         file_extensions=("jpg", "JPG", "arw", "ARW", "mp4", "MP4"),
@@ -25,15 +25,15 @@ def make_organize_config(tmp_path: Path) -> OrganizeTempMediaConfig:
     )
 
 
-def make_sync_config(tmp_path: Path) -> SyncMediaLibraryConfig:
-    """Build a deterministic sync-media config for unit tests."""
-    return SyncMediaLibraryConfig(
-        script_name="sync_media_library",
+def make_organize_media_config(tmp_path: Path) -> OrganizeMediaConfig:
+    """Build a deterministic organize-media config for unit tests."""
+    return OrganizeMediaConfig(
+        script_name="organize_media",
         source_dir=tmp_path / "source",
         dest_dir=tmp_path / "dest",
         lock_file=tmp_path / "media.lock",
         log_dir=tmp_path / ".logs",
-        state_file=tmp_path / ".logs" / "sync_media_library.state.json",
+        state_file=tmp_path / ".logs" / "organize_media.state.json",
         extensions=("mpg", "avi", "mp4", "mkv"),
         ffmpeg_threads=1,
     )

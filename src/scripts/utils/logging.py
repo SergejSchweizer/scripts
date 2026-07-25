@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import gzip
 import logging
-from logging.handlers import TimedRotatingFileHandler
-from pathlib import Path
 import shutil
 import time
-
+from logging.handlers import TimedRotatingFileHandler
+from pathlib import Path
 
 LOG_FORMAT = "%(asctime)s | %(levelname)-8s | script=%(name)s | pid=%(process)d | %(message)s"
 LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"

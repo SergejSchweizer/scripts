@@ -7,21 +7,21 @@ from pathlib import Path
 import pytest
 
 from scripts.cli import main as cli_main
-from scripts.config.sync_media_library import SyncMediaLibraryConfig
-from scripts.jobs.sync_media_library import (
+from scripts.config.organize_media import OrganizeMediaConfig
+from scripts.jobs.organize_media import (
     keep_only_english_audio_and_subtitles,
+    organize_media_files,
     run_job,
-    sync_media_files,
 )
 from scripts.utils.logging import setup_script_logger
 from scripts.utils.media import (
-    build_stream_map_args,
     MediaCommandAdapter,
     MediaStream,
+    build_stream_map_args,
     collect_relative_files,
     collect_relative_media_files,
-    find_non_english_audio_subtitle_streams,
     filter_to_english_audio_and_subtitles,
+    find_non_english_audio_subtitle_streams,
     format_audio_streams,
 )
 from scripts.utils.verification_cache import (
@@ -29,16 +29,17 @@ from scripts.utils.verification_cache import (
     build_cache_validation_strategies,
     files_are_definitely_equal_by_stat,
 )
-from ..factories import make_sync_config as make_config
+
+from ..factories import make_organize_media_config as make_config
 from ..fakes import DummyLogger
 
-MEDIA_FIXTURE_ROOT = Path("tests/data/sync_media_library")
-JOB_MODULE = Path("src/scripts/jobs/sync_media_library.py")
+MEDIA_FIXTURE_ROOT = Path("tests/data/organize_media")
+JOB_MODULE = Path("src/scripts/jobs/organize_media.py")
 
 
 def _require_media_fixtures() -> Path:
     if not MEDIA_FIXTURE_ROOT.exists():
-        pytest.skip("tests/data/sync_media_library is not present in this workspace.")
+        pytest.skip("tests/data/organize_media is not present in this workspace.")
     return MEDIA_FIXTURE_ROOT
 
 
@@ -57,48 +58,50 @@ def test_collect_relative_media_files_filters_extensions(tmp_path: Path) -> None
 def test_job_module_stays_isolated_from_other_script_modules() -> None:
     source = JOB_MODULE.read_text(encoding="utf-8")
 
-    assert "scripts.jobs.organize_temp_media" not in source
-    assert "scripts.config.organize_temp_media" not in source
+    assert "scripts.jobs.organize_fotos" not in source
+    assert "scripts.config.organize_fotos" not in source
     assert "scripts.utils.images" not in source
 
 
-def test_cli_runs_sync_media_library_command(monkeypatch) -> None:
-    monkeypatch.setattr("sys.argv", ["scripts", "sync-media-library"])
+def test_cli_runs_organize_media_command(monkeypatch) -> None:
+    monkeypatch.setattr("sys.argv", ["scripts", "organize-media"])
     monkeypatch.setattr(
-        "scripts.cli.sync_media_library_main",
+        "scripts.cli.organize_media_main",
         lambda: 0,
     )
     assert cli_main() == 0
 
 
-def test_sync_media_files_copies_new_and_deletes_stale(tmp_path: Path) -> None:
+def test_organize_media_files_copies_new_and_deletes_stale(tmp_path: Path) -> None:
     config = make_config(tmp_path)
     config.source_dir.mkdir(parents=True)
     config.dest_dir.mkdir(parents=True)
     (config.source_dir / "movie.mkv").write_text("source", encoding="utf-8")
     (config.dest_dir / "old.mkv").write_text("old", encoding="utf-8")
 
-    copied = sync_media_files(config, logger=DummyLogger())
+    copied = organize_media_files(config, logger=DummyLogger())
 
     assert [path.name for path in copied] == ["movie.mkv"]
     assert (config.dest_dir / "movie.mkv").exists()
     assert not (config.dest_dir / "old.mkv").exists()
 
 
-def test_sync_media_files_overwrites_when_source_content_changes(tmp_path: Path) -> None:
+def test_organize_media_files_overwrites_when_source_content_changes(tmp_path: Path) -> None:
     config = make_config(tmp_path)
     config.source_dir.mkdir(parents=True)
     config.dest_dir.mkdir(parents=True)
     (config.source_dir / "movie.mkv").write_text("new source", encoding="utf-8")
     (config.dest_dir / "movie.mkv").write_text("old destination", encoding="utf-8")
 
-    copied = sync_media_files(config, logger=DummyLogger())
+    copied = organize_media_files(config, logger=DummyLogger())
 
     assert [path.name for path in copied] == ["movie.mkv"]
     assert (config.dest_dir / "movie.mkv").read_text(encoding="utf-8") == "new source"
 
 
-def test_sync_fast_path_uses_stat_equality_without_hashing(tmp_path: Path, monkeypatch) -> None:
+def test_organize_media_fast_path_uses_stat_equality_without_hashing(
+    tmp_path: Path, monkeypatch
+) -> None:
     config = make_config(tmp_path)
     config.source_dir.mkdir(parents=True)
     config.dest_dir.mkdir(parents=True)
@@ -108,16 +111,16 @@ def test_sync_fast_path_uses_stat_equality_without_hashing(tmp_path: Path, monke
     shutil.copy2(source, dest)
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: (_ for _ in ()).throw(AssertionError("checksum should be skipped")),
     )
 
-    copied = sync_media_files(config, logger=DummyLogger())
+    copied = organize_media_files(config, logger=DummyLogger())
 
     assert copied == []
 
 
-def test_sync_preserves_verified_filtered_destination_when_source_not_newer(
+def test_organize_media_preserves_verified_filtered_destination_when_source_not_newer(
     tmp_path: Path, monkeypatch
 ) -> None:
     config = make_config(tmp_path)
@@ -135,7 +138,7 @@ def test_sync_preserves_verified_filtered_destination_when_source_not_newer(
     dest_stat = dest.stat()
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda _state_file: {
             "movie.mkv": {
                 "sha256": "cached",
@@ -151,23 +154,25 @@ def test_sync_preserves_verified_filtered_destination_when_source_not_newer(
         lambda _source_path, _dest_path: False,
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: (_ for _ in ()).throw(AssertionError("checksum should be skipped")),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.copy_file_with_metadata",
+        "scripts.jobs.organize_media.copy_file_with_metadata",
         lambda source_path, dest_path: (_ for _ in ()).throw(
             AssertionError("copy should be skipped")
         ),
     )
 
-    copied = sync_media_files(config, logger=DummyLogger())
+    copied = organize_media_files(config, logger=DummyLogger())
 
     assert copied == []
     assert dest.read_text(encoding="utf-8") == "dest-filtered"
 
 
-def test_sync_rechecks_destination_for_outdated_policy(tmp_path: Path, monkeypatch) -> None:
+def test_organize_media_rechecks_destination_for_outdated_policy(
+    tmp_path: Path, monkeypatch
+) -> None:
     config = make_config(tmp_path)
     config.source_dir.mkdir(parents=True)
     config.dest_dir.mkdir(parents=True)
@@ -182,7 +187,7 @@ def test_sync_rechecks_destination_for_outdated_policy(tmp_path: Path, monkeypat
     os.utime(dest, (dest_time, dest_time))
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda _state_file: {
             "movie.mkv": {
                 "sha256": "cached",
@@ -196,11 +201,11 @@ def test_sync_rechecks_destination_for_outdated_policy(tmp_path: Path, monkeypat
         lambda _source_path, _dest_path: False,
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: "source" if path == source else "destination",
     )
 
-    copied = sync_media_files(config, logger=DummyLogger())
+    copied = organize_media_files(config, logger=DummyLogger())
 
     assert copied == [dest]
     assert dest.read_text(encoding="utf-8") == "source-unfiltered"
@@ -266,7 +271,7 @@ def test_build_stream_map_args_keeps_only_english_audio_and_subtitles() -> None:
 def test_run_job_fails_when_source_missing(tmp_path: Path) -> None:
     config = make_config(tmp_path)
     config.dest_dir.mkdir(parents=True)
-    logger = setup_script_logger("sync_missing_source", config.log_file)
+    logger = setup_script_logger("organize_media_missing_source", config.log_file)
 
     assert run_job(config, logger=logger) == 1
     for handler in logger.handlers:
@@ -277,7 +282,7 @@ def test_run_job_fails_when_source_missing(tmp_path: Path) -> None:
 def test_run_job_fails_when_dest_missing(tmp_path: Path) -> None:
     config = make_config(tmp_path)
     config.source_dir.mkdir(parents=True)
-    logger = setup_script_logger("sync_missing_dest", config.log_file)
+    logger = setup_script_logger("organize_media_missing_dest", config.log_file)
 
     assert run_job(config, logger=logger) == 1
     for handler in logger.handlers:
@@ -298,14 +303,14 @@ def test_run_job_writes_messages_to_log_file(tmp_path: Path, monkeypatch) -> Non
     config = make_config(tmp_path)
     config.source_dir.mkdir(parents=True)
     config.dest_dir.mkdir(parents=True)
-    logger = setup_script_logger(f"sync_job_test_{tmp_path.name}", config.log_file)
+    logger = setup_script_logger(f"organize_media_job_test_{tmp_path.name}", config.log_file)
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sync_media_files",
+        "scripts.jobs.organize_media.organize_media_files",
         lambda config, logger: [],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.keep_only_english_audio_and_subtitles",
+        "scripts.jobs.organize_media.keep_only_english_audio_and_subtitles",
         lambda config, logger: None,
     )
 
@@ -315,8 +320,8 @@ def test_run_job_writes_messages_to_log_file(tmp_path: Path, monkeypatch) -> Non
         handler.flush()
 
     log_content = config.log_file.read_text(encoding="utf-8")
-    assert "Starting media sync" in log_content
-    assert "Media sync completed." in log_content
+    assert "Starting media organizer" in log_content
+    assert "Media organizer completed." in log_content
 
 
 def test_keep_only_english_audio_and_subtitles_updates_matching_files(
@@ -328,11 +333,11 @@ def test_keep_only_english_audio_and_subtitles_updates_matching_files(
     target.write_text("media", encoding="utf-8")
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.collect_relative_media_files",
+        "scripts.jobs.organize_media.collect_relative_media_files",
         lambda root, extensions: ["movie.mkv"],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.probe_streams",
+        "scripts.jobs.organize_media.probe_streams",
         lambda file_path: [
             MediaStream(index=0, codec_type="video", language=None),
             MediaStream(index=1, codec_type="audio", language="eng"),
@@ -341,17 +346,23 @@ def test_keep_only_english_audio_and_subtitles_updates_matching_files(
         ],
     )
     filtered: list[Path] = []
+
+    def fake_filter(file_path: Path, ffmpeg_threads: int, logger=None) -> bool:
+        del ffmpeg_threads, logger
+        filtered.append(file_path)
+        return True
+
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.filter_to_english_audio_and_subtitles",
-        lambda file_path, ffmpeg_threads, logger=None: filtered.append(file_path) or True,
+        "scripts.jobs.organize_media.filter_to_english_audio_and_subtitles",
+        fake_filter,
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.remove_leftover_temp_files",
+        "scripts.jobs.organize_media.remove_leftover_temp_files",
         lambda root: [],
     )
     saved_state: dict[str, dict[str, object]] = {}
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.save_state",
+        "scripts.jobs.organize_media.save_state",
         lambda state_file, state: saved_state.update(state),
     )
 
@@ -370,11 +381,11 @@ def test_keep_only_english_audio_and_subtitles_only_verifies_files_once_clean(
     target.write_text("media", encoding="utf-8")
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.collect_relative_media_files",
+        "scripts.jobs.organize_media.collect_relative_media_files",
         lambda root, extensions: ["movie.mkv"],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda state_file: {},
     )
 
@@ -392,21 +403,21 @@ def test_keep_only_english_audio_and_subtitles_only_verifies_files_once_clean(
         ],
     ]
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.probe_streams",
+        "scripts.jobs.organize_media.probe_streams",
         lambda file_path: probe_results.pop(0),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.filter_to_english_audio_and_subtitles",
+        "scripts.jobs.organize_media.filter_to_english_audio_and_subtitles",
         lambda file_path, ffmpeg_threads, logger=None: True,
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.remove_leftover_temp_files",
+        "scripts.jobs.organize_media.remove_leftover_temp_files",
         lambda root: [],
     )
 
     saved_state: dict[str, dict[str, object]] = {}
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.save_state",
+        "scripts.jobs.organize_media.save_state",
         lambda state_file, state: saved_state.update(state),
     )
 
@@ -424,11 +435,11 @@ def test_keep_only_english_audio_and_subtitles_skips_verified_files(
     target.write_text("media", encoding="utf-8")
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.collect_relative_media_files",
+        "scripts.jobs.organize_media.collect_relative_media_files",
         lambda root, extensions: ["movie.mkv"],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda state_file: {
             "movie.mkv": {
                 "sha256": "cached",
@@ -438,26 +449,26 @@ def test_keep_only_english_audio_and_subtitles_skips_verified_files(
         },
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: "cached",
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.probe_streams",
+        "scripts.jobs.organize_media.probe_streams",
         lambda file_path: (_ for _ in ()).throw(AssertionError("probe should be skipped")),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.filter_to_english_audio_and_subtitles",
+        "scripts.jobs.organize_media.filter_to_english_audio_and_subtitles",
         lambda file_path, ffmpeg_threads, logger=None: (_ for _ in ()).throw(
             AssertionError("ffmpeg should be skipped")
         ),
     )
     saved_state: dict[str, dict[str, object]] = {}
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.save_state",
+        "scripts.jobs.organize_media.save_state",
         lambda state_file, state: saved_state.update(state),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.remove_leftover_temp_files",
+        "scripts.jobs.organize_media.remove_leftover_temp_files",
         lambda root: [],
     )
 
@@ -480,11 +491,11 @@ def test_keep_only_english_audio_and_subtitles_rechecks_incomplete_cache_entry(
     target.write_text("media", encoding="utf-8")
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.collect_relative_media_files",
+        "scripts.jobs.organize_media.collect_relative_media_files",
         lambda root, extensions: ["movie.mkv"],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda state_file: {
             "movie.mkv": {
                 "sha256": "cached",
@@ -494,20 +505,20 @@ def test_keep_only_english_audio_and_subtitles_rechecks_incomplete_cache_entry(
         },
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: "current",
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.probe_streams",
+        "scripts.jobs.organize_media.probe_streams",
         lambda file_path: [],
     )
     saved_state: dict[str, dict[str, object]] = {}
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.save_state",
+        "scripts.jobs.organize_media.save_state",
         lambda state_file, state: saved_state.update(state),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.remove_leftover_temp_files",
+        "scripts.jobs.organize_media.remove_leftover_temp_files",
         lambda root: [],
     )
 
@@ -528,11 +539,11 @@ def test_keep_only_english_audio_and_subtitles_skips_by_stat_without_checksum(
     stat = target.stat()
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.collect_relative_media_files",
+        "scripts.jobs.organize_media.collect_relative_media_files",
         lambda root, extensions: ["movie.mkv"],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda state_file: {
             "movie.mkv": {
                 "sha256": "cached",
@@ -544,20 +555,20 @@ def test_keep_only_english_audio_and_subtitles_skips_by_stat_without_checksum(
         },
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: (_ for _ in ()).throw(AssertionError("sha256 should be skipped")),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.probe_streams",
+        "scripts.jobs.organize_media.probe_streams",
         lambda file_path: (_ for _ in ()).throw(AssertionError("probe should be skipped")),
     )
     saved_state: dict[str, dict[str, object]] = {}
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.save_state",
+        "scripts.jobs.organize_media.save_state",
         lambda state_file, state: saved_state.update(state),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.remove_leftover_temp_files",
+        "scripts.jobs.organize_media.remove_leftover_temp_files",
         lambda root: [],
     )
 
@@ -584,11 +595,11 @@ def test_keep_only_english_audio_and_subtitles_skips_when_mtime_ns_precision_dif
     stat = target.stat()
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.collect_relative_media_files",
+        "scripts.jobs.organize_media.collect_relative_media_files",
         lambda root, extensions: ["movie.mkv"],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda state_file: {
             "movie.mkv": {
                 "sha256": "cached",
@@ -600,20 +611,20 @@ def test_keep_only_english_audio_and_subtitles_skips_when_mtime_ns_precision_dif
         },
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: (_ for _ in ()).throw(AssertionError("sha256 should be skipped")),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.probe_streams",
+        "scripts.jobs.organize_media.probe_streams",
         lambda file_path: (_ for _ in ()).throw(AssertionError("probe should be skipped")),
     )
     saved_state: dict[str, dict[str, object]] = {}
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.save_state",
+        "scripts.jobs.organize_media.save_state",
         lambda state_file, state: saved_state.update(state),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.remove_leftover_temp_files",
+        "scripts.jobs.organize_media.remove_leftover_temp_files",
         lambda root: [],
     )
 
@@ -632,11 +643,11 @@ def test_keep_only_english_audio_and_subtitles_rechecks_outdated_cache_policy(
     target.write_text("media", encoding="utf-8")
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.collect_relative_media_files",
+        "scripts.jobs.organize_media.collect_relative_media_files",
         lambda root, extensions: ["movie.mkv"],
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.load_state",
+        "scripts.jobs.organize_media.load_state",
         lambda state_file: {
             "movie.mkv": {
                 "sha256": "cached",
@@ -646,28 +657,28 @@ def test_keep_only_english_audio_and_subtitles_rechecks_outdated_cache_policy(
         },
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.sha256_file",
+        "scripts.jobs.organize_media.sha256_file",
         lambda path: "cached",
     )
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.probe_streams",
+        "scripts.jobs.organize_media.probe_streams",
         lambda file_path: [],
     )
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.filter_to_english_audio_and_subtitles",
+        "scripts.jobs.organize_media.filter_to_english_audio_and_subtitles",
         lambda file_path, ffmpeg_threads, logger=None: (_ for _ in ()).throw(
             AssertionError("ffmpeg should be skipped")
         ),
     )
     saved_state: dict[str, dict[str, object]] = {}
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.save_state",
+        "scripts.jobs.organize_media.save_state",
         lambda state_file, state: saved_state.update(state),
     )
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.remove_leftover_temp_files",
+        "scripts.jobs.organize_media.remove_leftover_temp_files",
         lambda root: [],
     )
 
@@ -682,8 +693,8 @@ def test_filter_to_english_audio_and_subtitles_verifies_output_before_replacing(
 ) -> None:
     file_path = tmp_path / "movie.mkv"
     file_path.write_text("original", encoding="utf-8")
-    log_file = tmp_path / ".logs" / "sync.log"
-    logger = setup_script_logger("sync_verify_success", log_file)
+    log_file = tmp_path / ".logs" / "organize_media.log"
+    logger = setup_script_logger("organize_media_verify_success", log_file)
 
     probe_calls = {"source": 0, "temp": 0}
 
@@ -774,8 +785,8 @@ def test_filter_to_english_audio_and_subtitles_rejects_unverified_output(
 ) -> None:
     file_path = tmp_path / "movie.mkv"
     file_path.write_text("original", encoding="utf-8")
-    log_file = tmp_path / ".logs" / "sync.log"
-    logger = setup_script_logger("sync_verify_failure", log_file)
+    log_file = tmp_path / ".logs" / "organize_media.log"
+    logger = setup_script_logger("organize_media_verify_failure", log_file)
 
     def fake_probe(path: Path) -> list[MediaStream]:
         if path == file_path:
@@ -925,17 +936,17 @@ def test_collect_relative_media_files_uses_real_media_fixtures() -> None:
     assert "Podlasie.2026.x265.WEB-DL.2160p.SDR.mkv" in result
 
 
-def test_sync_media_files_with_real_fixture_names_without_copying_large_files(
+def test_organize_media_files_with_real_fixture_names_without_copying_large_files(
     tmp_path: Path, monkeypatch
 ) -> None:
     fixture_root = _require_media_fixtures()
-    config = SyncMediaLibraryConfig(
-        script_name="sync_media_library",
+    config = OrganizeMediaConfig(
+        script_name="organize_media",
         source_dir=fixture_root,
         dest_dir=tmp_path / "dest",
         lock_file=tmp_path / "media.lock",
         log_dir=tmp_path / ".logs",
-        state_file=tmp_path / ".logs" / "sync_media_library.state.json",
+        state_file=tmp_path / ".logs" / "organize_media.state.json",
         extensions=("mpg", "avi", "mp4", "mkv"),
         ffmpeg_threads=1,
     )
@@ -950,11 +961,11 @@ def test_sync_media_files_with_real_fixture_names_without_copying_large_files(
         copied.append(destination.name)
 
     monkeypatch.setattr(
-        "scripts.jobs.sync_media_library.copy_file_with_metadata",
+        "scripts.jobs.organize_media.copy_file_with_metadata",
         fake_copy,
     )
 
-    sync_media_files(config, logger=DummyLogger())
+    organize_media_files(config, logger=DummyLogger())
 
     assert "stale_file.mkv" not in collect_relative_files(config.dest_dir)
     assert "Avatar.Fire.and.Ash.2025.x265.WEB-DL.2160p.HDR-DV.mkv" in copied
@@ -968,7 +979,7 @@ def test_probe_streams_on_real_fixture_if_ffprobe_is_available() -> None:
 
     fixture_root = _require_media_fixtures()
     media_files = collect_relative_media_files(fixture_root, ("mkv",))
-    assert media_files, "Expected at least one MKV fixture in tests/data/sync_media_library"
+    assert media_files, "Expected at least one MKV fixture in tests/data/organize_media"
 
     from scripts.utils.media import probe_streams
 

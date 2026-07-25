@@ -4,12 +4,12 @@ import os
 from pathlib import Path
 
 from scripts.cli import main as cli_main
-from scripts.config.organize_temp_media import (
-    OrganizeTempMediaConfig,
-    load_organize_temp_downloads_config,
+from scripts.config.organize_fotos import (
+    OrganizeFotosConfig,
+    load_organize_downloads_config,
 )
-from scripts.jobs.organize_temp_downloads import main as downloads_main
-from scripts.jobs.organize_temp_media import main, organize_files
+from scripts.jobs.organize_downloads import main as downloads_main
+from scripts.jobs.organize_fotos import main, organize_files
 from scripts.utils.images import (
     build_destination_dir,
     collect_matching_files,
@@ -19,10 +19,10 @@ from scripts.utils.images import (
     month_folder_name,
 )
 from scripts.utils.logging import setup_script_logger
+
 from ..factories import make_organize_config as make_config
 
-
-JOB_MODULE = Path("src/scripts/jobs/organize_temp_media.py")
+JOB_MODULE = Path("src/scripts/jobs/organize_fotos.py")
 
 
 def _record_cli_call(called: dict[str, bool | None], reorganize_existing: bool | None) -> int:
@@ -78,15 +78,15 @@ def test_collect_top_level_matching_items_includes_unsorted_directories(tmp_path
 def test_job_module_stays_isolated_from_other_script_modules() -> None:
     source = JOB_MODULE.read_text(encoding="utf-8")
 
-    assert "scripts.jobs.sync_media_library" not in source
-    assert "scripts.config.sync_media_library" not in source
+    assert "scripts.jobs.organize_media" not in source
+    assert "scripts.config.organize_media" not in source
     assert "scripts.utils.media" not in source
 
 
-def test_cli_runs_organize_temp_photos_command(monkeypatch) -> None:
-    monkeypatch.setattr("sys.argv", ["scripts", "organize-temp-photos"])
+def test_cli_runs_organize_fotos_command(monkeypatch) -> None:
+    monkeypatch.setattr("sys.argv", ["scripts", "organize-fotos"])
     monkeypatch.setattr(
-        "scripts.cli.organize_temp_photos_main",
+        "scripts.cli.organize_fotos_main",
         lambda reorganize_existing=None: 0,
     )
     assert cli_main() == 0
@@ -97,10 +97,10 @@ def test_cli_passes_reorganize_existing_flag(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "sys.argv",
-        ["scripts", "organize-temp-photos", "--reorganize-existing"],
+        ["scripts", "organize-fotos", "--reorganize-existing"],
     )
     monkeypatch.setattr(
-        "scripts.cli.organize_temp_photos_main",
+        "scripts.cli.organize_fotos_main",
         lambda reorganize_existing=None: _record_cli_call(called, reorganize_existing),
     )
 
@@ -108,15 +108,15 @@ def test_cli_passes_reorganize_existing_flag(monkeypatch) -> None:
     assert called["reorganize_existing"] is True
 
 
-def test_cli_runs_organize_temp_downloads_command(monkeypatch) -> None:
+def test_cli_runs_organize_downloads_command(monkeypatch) -> None:
     called: dict[str, bool | None] = {}
 
     monkeypatch.setattr(
         "sys.argv",
-        ["scripts", "organize-temp-downloads", "--reorganize-existing"],
+        ["scripts", "organize-downloads", "--reorganize-existing"],
     )
     monkeypatch.setattr(
-        "scripts.cli.organize_temp_downloads_main",
+        "scripts.cli.organize_downloads_main",
         lambda reorganize_existing=None: _record_cli_call(called, reorganize_existing),
     )
 
@@ -124,15 +124,15 @@ def test_cli_runs_organize_temp_downloads_command(monkeypatch) -> None:
     assert called["reorganize_existing"] is True
 
 
-def test_load_organize_temp_downloads_config_uses_downloads_defaults(monkeypatch) -> None:
+def test_load_organize_downloads_config_uses_downloads_defaults(monkeypatch) -> None:
     monkeypatch.delenv("TEMP_DIR", raising=False)
     monkeypatch.delenv("LOCK_FILE", raising=False)
 
-    config = load_organize_temp_downloads_config()
+    config = load_organize_downloads_config()
 
-    assert config.script_name == "organize_temp_downloads"
+    assert config.script_name == "organize_downloads"
     assert config.temp_dir == Path("/volume1/Temp/Downloads")
-    assert config.lock_file == Path("/tmp/organize_temp_downloads.lock")
+    assert config.lock_file == Path("/tmp/organize_downloads.lock")
     assert config.file_extensions == ("*",)
     assert config.destination_layout == "month_only"
 
@@ -198,7 +198,7 @@ def test_organize_files_moves_images_raw_files_and_videos(tmp_path: Path) -> Non
     raw.write_text("raw", encoding="utf-8")
     video.write_text("vid", encoding="utf-8")
     photo_month = month_folder_name(photo)
-    logger = setup_script_logger(f"organize_temp_media_test_{tmp_path.name}", config.log_file)
+    logger = setup_script_logger(f"organize_fotos_test_{tmp_path.name}", config.log_file)
 
     assert organize_files(config, logger=logger) == 0
 
@@ -213,8 +213,8 @@ def test_organize_files_moves_images_raw_files_and_videos(tmp_path: Path) -> Non
 
 def test_organize_files_moves_downloads_into_month_folder_only(tmp_path: Path) -> None:
     config = make_config(tmp_path)
-    config = OrganizeTempMediaConfig(
-        script_name="organize_temp_downloads",
+    config = OrganizeFotosConfig(
+        script_name="organize_downloads",
         temp_dir=config.temp_dir,
         lock_file=config.lock_file,
         log_dir=config.log_dir,
@@ -241,7 +241,7 @@ def test_organize_files_moves_downloads_into_month_folder_only(tmp_path: Path) -
     video_month = month_folder_name(video)
     document_month = month_folder_name(document)
     bundle_month = month_folder_name(bundle)
-    logger = setup_script_logger(f"organize_temp_downloads_test_{tmp_path.name}", config.log_file)
+    logger = setup_script_logger(f"organize_downloads_test_{tmp_path.name}", config.log_file)
 
     assert organize_files(config, logger=logger) == 0
 
@@ -275,7 +275,7 @@ def test_organize_files_preserves_file_modified_timestamp(tmp_path: Path) -> Non
         / photo.name
     )
     logger = setup_script_logger(
-        f"organize_temp_media_timestamps_{tmp_path.name}",
+        f"organize_fotos_timestamps_{tmp_path.name}",
         config.log_file,
     )
 
@@ -288,8 +288,8 @@ def test_organize_files_preserves_file_modified_timestamp(tmp_path: Path) -> Non
 
 def test_organize_files_preserves_directory_modified_timestamp(tmp_path: Path) -> None:
     config = make_config(tmp_path)
-    config = OrganizeTempMediaConfig(
-        script_name="organize_temp_downloads",
+    config = OrganizeFotosConfig(
+        script_name="organize_downloads",
         temp_dir=config.temp_dir,
         lock_file=config.lock_file,
         log_dir=config.log_dir,
@@ -311,7 +311,7 @@ def test_organize_files_preserves_directory_modified_timestamp(tmp_path: Path) -
     os.utime(bundle, ns=(original_atime_ns, original_mtime_ns))
     expected_destination = config.temp_dir / month_folder_name(bundle) / bundle.name
     logger = setup_script_logger(
-        f"organize_temp_downloads_dir_timestamps_{tmp_path.name}",
+        f"organize_downloads_dir_timestamps_{tmp_path.name}",
         config.log_file,
     )
 
@@ -332,7 +332,7 @@ def test_organize_files_overwrites_existing_destination_file(tmp_path: Path) -> 
     destination = month_dir / source.name
     destination.write_text("old", encoding="utf-8")
     logger = setup_script_logger(
-        f"organize_temp_media_overwrite_{tmp_path.name}",
+        f"organize_fotos_overwrite_{tmp_path.name}",
         config.log_file,
     )
 
@@ -350,7 +350,7 @@ def test_organize_files_skips_already_organized_file(tmp_path: Path) -> None:
     destination = month_dir / "photo.jpg"
     destination.write_text("jpg", encoding="utf-8")
     logger = setup_script_logger(
-        f"organize_temp_media_skip_{tmp_path.name}",
+        f"organize_fotos_skip_{tmp_path.name}",
         config.log_file,
     )
 
@@ -366,7 +366,7 @@ def test_organize_files_does_not_reorganize_nested_files_by_default(tmp_path: Pa
     nested_photo = legacy_dir / "photo.jpg"
     nested_photo.write_text("jpg", encoding="utf-8")
     logger = setup_script_logger(
-        f"organize_temp_media_default_nested_{tmp_path.name}",
+        f"organize_fotos_default_nested_{tmp_path.name}",
         config.log_file,
     )
 
@@ -379,7 +379,7 @@ def test_organize_files_logs_when_no_files_are_found(tmp_path: Path) -> None:
     config = make_config(tmp_path)
     config.temp_dir.mkdir(parents=True)
     logger = setup_script_logger(
-        f"organize_temp_media_empty_{tmp_path.name}",
+        f"organize_fotos_empty_{tmp_path.name}",
         config.log_file,
     )
 
@@ -396,7 +396,7 @@ def test_organize_files_logs_when_no_files_are_found(tmp_path: Path) -> None:
 
 def test_organize_files_reorganizes_nested_files_when_enabled(tmp_path: Path) -> None:
     config = make_config(tmp_path)
-    config = OrganizeTempMediaConfig(
+    config = OrganizeFotosConfig(
         script_name=config.script_name,
         temp_dir=config.temp_dir,
         lock_file=config.lock_file,
@@ -421,7 +421,7 @@ def test_organize_files_reorganizes_nested_files_when_enabled(tmp_path: Path) ->
         video_extensions=config.video_extensions,
     )
     logger = setup_script_logger(
-        f"organize_temp_media_reorganize_nested_{tmp_path.name}",
+        f"organize_fotos_reorganize_nested_{tmp_path.name}",
         config.log_file,
     )
 
@@ -436,11 +436,11 @@ def test_main_can_override_reorganize_existing(monkeypatch, tmp_path: Path) -> N
     seen: dict[str, bool] = {}
 
     monkeypatch.setattr(
-        "scripts.jobs.organize_temp_media.load_organize_temp_media_config",
+        "scripts.jobs.organize_fotos.load_organize_fotos_config",
         lambda: config,
     )
     monkeypatch.setattr(
-        "scripts.jobs.organize_temp_media.organize_files",
+        "scripts.jobs.organize_fotos.organize_files",
         lambda cfg, logger: _record_reorganize_flag(seen, cfg.reorganize_existing),
     )
 
@@ -454,11 +454,11 @@ def test_downloads_main_uses_downloads_config(monkeypatch, tmp_path: Path) -> No
     seen: dict[str, bool] = {}
 
     monkeypatch.setattr(
-        "scripts.jobs.organize_temp_downloads.load_organize_temp_downloads_config",
+        "scripts.jobs.organize_downloads.load_organize_downloads_config",
         lambda: config,
     )
     monkeypatch.setattr(
-        "scripts.jobs.organize_temp_media.organize_files",
+        "scripts.jobs.organize_fotos.organize_files",
         lambda cfg, logger: _record_reorganize_flag(seen, cfg.reorganize_existing),
     )
 
@@ -471,7 +471,7 @@ def test_organize_files_logs_progress(tmp_path: Path) -> None:
     config.temp_dir.mkdir(parents=True)
     photo = config.temp_dir / "photo.jpg"
     photo.write_text("jpg", encoding="utf-8")
-    logger = setup_script_logger(f"organize_temp_media_log_{tmp_path.name}", config.log_file)
+    logger = setup_script_logger(f"organize_fotos_log_{tmp_path.name}", config.log_file)
 
     assert organize_files(config, logger=logger) == 0
 
@@ -485,7 +485,7 @@ def test_organize_files_logs_progress(tmp_path: Path) -> None:
 
 def test_organize_files_skips_existing_destination_when_policy_is_skip(tmp_path: Path) -> None:
     config = make_config(tmp_path)
-    config = OrganizeTempMediaConfig(
+    config = OrganizeFotosConfig(
         script_name=config.script_name,
         temp_dir=config.temp_dir,
         lock_file=config.lock_file,
@@ -504,9 +504,7 @@ def test_organize_files_skips_existing_destination_when_policy_is_skip(tmp_path:
     destination = config.temp_dir / month_folder_name(source) / "img" / source.name
     destination.parent.mkdir(parents=True)
     destination.write_text("old", encoding="utf-8")
-    logger = setup_script_logger(
-        f"organize_temp_media_skip_conflict_{tmp_path.name}", config.log_file
-    )
+    logger = setup_script_logger(f"organize_fotos_skip_conflict_{tmp_path.name}", config.log_file)
 
     assert organize_files(config, logger=logger) == 0
     assert source.exists()
@@ -515,7 +513,7 @@ def test_organize_files_skips_existing_destination_when_policy_is_skip(tmp_path:
 
 def test_organize_files_renames_existing_destination_when_policy_is_rename(tmp_path: Path) -> None:
     config = make_config(tmp_path)
-    config = OrganizeTempMediaConfig(
+    config = OrganizeFotosConfig(
         script_name=config.script_name,
         temp_dir=config.temp_dir,
         lock_file=config.lock_file,
@@ -535,7 +533,7 @@ def test_organize_files_renames_existing_destination_when_policy_is_rename(tmp_p
     destination.parent.mkdir(parents=True)
     destination.write_text("old", encoding="utf-8")
     logger = setup_script_logger(
-        f"organize_temp_media_rename_conflict_{tmp_path.name}",
+        f"organize_fotos_rename_conflict_{tmp_path.name}",
         config.log_file,
     )
 

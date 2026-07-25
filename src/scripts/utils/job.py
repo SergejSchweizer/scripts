@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 import time
-from typing import Callable, Protocol
+from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
 
 from scripts.utils.locking import AlreadyLockedError, FileLock
 from scripts.utils.logging import setup_script_logger

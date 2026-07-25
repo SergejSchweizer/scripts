@@ -1,7 +1,7 @@
 """Media-related helpers.
 
 This module provides the stream-inspection and remuxing building blocks used
-by the media sync workflow. In design-pattern terms, it is the lower-level
+by the media organizer workflow. In design-pattern terms, it is the lower-level
 service layer behind the job facade.
 """
 
@@ -89,6 +89,7 @@ class SubprocessMediaCommandAdapter:
             text=True,
             encoding="utf-8",
             errors="replace",
+            check=False,
         )
 
 
@@ -98,12 +99,12 @@ def _build_media_command_adapter() -> MediaCommandAdapter:
 
 
 def is_media_file(path: Path, extensions: tuple[str, ...]) -> bool:
-    """Decide whether a file should enter the media sync workflow."""
+    """Decide whether a file should enter the media organizer workflow."""
     return has_extension(path, extensions)
 
 
 def collect_relative_media_files(root: Path, extensions: tuple[str, ...]) -> list[str]:
-    """Collect relative media paths for the destination-sync phase."""
+    """Collect relative media paths for the destination organization phase."""
     matches: list[str] = []
     for path in sorted(root.rglob("*")):
         if path.is_file() and is_media_file(path, extensions):
@@ -127,7 +128,7 @@ def copy_file_with_metadata(source: Path, destination: Path) -> None:
 
 
 def remove_empty_directories(root: Path) -> list[Path]:
-    """Prune empty directories after the sync and filtering steps."""
+    """Prune empty directories after the copy and filtering steps."""
     removed: list[Path] = []
     for directory in sorted(
         (path for path in root.rglob("*") if path.is_dir()),
@@ -194,9 +195,8 @@ def build_stream_map_args(
     for stream in streams:
         if stream.index in excluded_indexes:
             continue
-        if stream.codec_type in {"audio", "subtitle"}:
-            if not is_english_language(stream.language):
-                continue
+        if stream.codec_type in {"audio", "subtitle"} and not is_english_language(stream.language):
+            continue
         map_args.extend(["-map", f"0:{stream.index}"])
     return map_args
 
@@ -280,10 +280,10 @@ def filter_to_english_audio_and_subtitles(
 
         try:
             verified_streams = probe(temp_file)
-        except Exception as exc:  # noqa: BLE001
+        except Exception:
             temp_file.unlink(missing_ok=True)
             if logger is not None:
-                logger.exception("ffprobe failed while verifying %s: %s", temp_file, exc)
+                logger.exception("ffprobe failed while verifying %s", temp_file)
             return False
 
         if logger is not None:

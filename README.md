@@ -4,9 +4,9 @@ Python automation for NAS workflows.
 
 This repository contains three NAS commands:
 
-- `sync-media-library`: mirror media into a library and filter non-English streams
-- `organize-temp-photos`: sort temporary photos and videos into dated folders
-- `organize-temp-downloads`: sort temporary downloads into dated folders
+- `organize-media`: mirror media into a library and filter non-English streams
+- `organize-fotos`: sort temporary photos and videos into dated folders
+- `organize-downloads`: sort temporary downloads into dated folders
 
 ## Table Of Contents
 
@@ -65,9 +65,9 @@ Architecture graph:
               v
 +---------------------------+
 | Jobs (workflow facade)    |
-| jobs/sync_media_library   |
-| jobs/organize_temp_media  |
-| jobs/organize_temp_downloads |
+| jobs/organize_media   |
+| jobs/organize_fotos  |
+| jobs/organize_downloads |
 +-------------+-------------+
               |
       +-------+--------+
@@ -91,9 +91,9 @@ Each job follows the same general lifecycle:
 
 ## Jobs
 
-### `sync-media-library`
+### `organize-media`
 
-Purpose: sync media from a source tree into a destination library, prune stale files, and keep only English audio and subtitle streams.
+Purpose: organize media from a source tree into a destination library, prune stale files, and keep only English audio and subtitle streams.
 
 Behavior:
 
@@ -101,7 +101,7 @@ Behavior:
 | --- | --- |
 | Input | Media files in `SOURCE_DIR` |
 | Output | Copied media in `DEST_DIR` |
-| Sync strategy | Copies new files and refreshes destination files when source content changed |
+| Copy strategy | Copies new files and refreshes destination files when source content changed |
 | Cleanup | Removes stale files and empty directories |
 | Stream filtering | Uses iterative `ffprobe`/`ffmpeg` passes to remove all non-English audio and subtitle streams |
 | Cache | Stores verification state in a checksum-based JSON file |
@@ -110,13 +110,13 @@ Behavior:
 Entry points:
 
 ```bash
-python -m scripts sync-media-library
+python -m scripts organize-media
 ```
 
 Flow graph:
 
 ```text
-SOURCE_DIR ---> sync_media_files() -----------+
+SOURCE_DIR ---> organize_media_files() -----------+
                                               |
                                               v
                                 DEST_DIR (copied/updated files)
@@ -141,7 +141,7 @@ Important detail:
 - Already verified files are skipped on later runs unless the policy version changes or the file changes.
 - Temporary files created by this script (`.scripts_tmp.*`) under `DEST_DIR` are removed during cleanup.
 
-Stream filtering internals (`sync-media-library`):
+Stream filtering internals (`organize-media`):
 
 1. The job loads the previous verification state from JSON.
 2. For each destination media file, it checks whether the cached state is still valid by size and `mtime_ns`.
@@ -163,7 +163,7 @@ Why this avoids unnecessary work:
 - `ffmpeg` uses stream copy (`-c copy`) instead of expensive transcoding.
 - Processing stops as soon as the file is fully clean.
 
-### `organize-temp-photos` and `organize-temp-downloads`
+### `organize-fotos` and `organize-downloads`
 
 Purpose: sort temporary photos, videos, and downloads into dated folders.
 
@@ -171,8 +171,8 @@ Behavior:
 
 | Item | Details |
 | --- | --- |
-| Input | Matching files in `TEMP_DIR`; `organize-temp-downloads` also moves top-level directories |
-| Output | `organize-temp-photos`: `YYYY-MM/raw`, `YYYY-MM/img`, or `YYYY-MM/vid`; `organize-temp-downloads`: `YYYY-MM` only |
+| Input | Matching files in `TEMP_DIR`; `organize-downloads` also moves top-level directories |
+| Output | `organize-fotos`: `YYYY-MM/raw`, `YYYY-MM/img`, or `YYYY-MM/vid`; `organize-downloads`: `YYYY-MM` only |
 | Default scan mode | Top-level files only for media; top-level files and non-month directories for downloads |
 | Optional scan mode | `--reorganize-existing` scans nested existing folders too |
 | Timestamps | Moved files and directories keep their original access and modified timestamps where the filesystem permits it |
@@ -181,10 +181,10 @@ Behavior:
 Entry points:
 
 ```bash
-python -m scripts organize-temp-photos
-python -m scripts organize-temp-photos --reorganize-existing
-python -m scripts organize-temp-downloads
-python -m scripts organize-temp-downloads --reorganize-existing
+python -m scripts organize-fotos
+python -m scripts organize-fotos --reorganize-existing
+python -m scripts organize-downloads
+python -m scripts organize-downloads --reorganize-existing
 ```
 
 Flow graph:
@@ -222,12 +222,12 @@ Logging:
 
 State:
 
-- `sync-media-library` stores checksum-based verification state in JSON.
-- `organize-temp-photos` does not keep a persistent state file.
+- `organize-media` stores checksum-based verification state in JSON.
+- `organize-fotos` does not keep a persistent state file.
 
 ## Configuration
 
-### Media Sync
+### Organize Media
 
 Environment variables:
 
@@ -243,9 +243,9 @@ Defaults:
 - `SOURCE_DIR`: `/volume1/Torrents`
 - `DEST_DIR`: `/volume1/Media`
 - `LOCK_FILE`: `/tmp/media.lock`
-- `STATE_FILE`: `/volume1/Temp/.logs/sync_media_library.state.json`
+- `STATE_FILE`: `.logs/organize_media.state.json`
 
-### Temp Media Organizer
+### Fotos And Downloads
 
 Environment variables:
 
@@ -261,23 +261,23 @@ Environment variables:
 
 Defaults:
 
-- `TEMP_DIR`: `/volume1/Temp/Fotos` for `organize-temp-photos`, `/volume1/Temp/Downloads` for `organize-temp-downloads`
-- `LOCK_FILE`: `/tmp/organize_temp_photos.lock` for `organize-temp-photos`, `/tmp/organize_temp_downloads.lock` for `organize-temp-downloads`
+- `TEMP_DIR`: `/volume1/Temp/Fotos` for `organize-fotos`, `/volume1/Temp/Downloads` for `organize-downloads`
+- `LOCK_FILE`: `/tmp/organize_fotos.lock` for `organize-fotos`, `/tmp/organize_downloads.lock` for `organize-downloads`
 - `CONFLICT_POLICY`: `overwrite`
 
 Notes:
 
 - `FILE_EXTENSIONS`, `RAW_EXTENSIONS`, and `VIDEO_EXTENSIONS` are matched case-insensitively.
-- `organize-temp-downloads` uses the same file extensions but does not split files into `img/`, `vid/`, or `raw/` subfolders.
+- `organize-downloads` uses the same file extensions but does not split files into `img/`, `vid/`, or `raw/` subfolders.
 
 ## Execution
 
 ### Direct CLI
 
 ```bash
-python -m scripts sync-media-library
-python -m scripts organize-temp-photos
-python -m scripts organize-temp-downloads
+python -m scripts organize-media
+python -m scripts organize-fotos
+python -m scripts organize-downloads
 ```
 
 ### Cron Examples
@@ -293,9 +293,9 @@ crontab cron/scripts.crontab
 The installed entries use the renamed repository and module paths:
 
 ```bash
-55 23 * * * cd "/home/dev_scripts/scripts" && LOCK_FILE="/home/dev_scripts/scripts/.locks/organize-temp-photos.lock" "/home/dev_scripts/scripts/.venv/bin/python" -m scripts organize-temp-photos
-15 21 * * * cd "/home/dev_scripts/scripts" && LOCK_FILE="/home/dev_scripts/scripts/.locks/organize-temp-downloads.lock" "/home/dev_scripts/scripts/.venv/bin/python" -m scripts organize-temp-downloads
-0 */3 * * * cd "/home/dev_scripts/scripts" && LOCK_FILE="/home/dev_scripts/scripts/.locks/sync-media-library.lock" "/home/dev_scripts/scripts/.venv/bin/python" -m scripts sync-media-library
+55 23 * * * cd "/home/dev_scripts/scripts" && LOCK_FILE="/home/dev_scripts/scripts/.locks/organize-fotos.lock" "/home/dev_scripts/scripts/.venv/bin/python" -m scripts organize-fotos
+15 21 * * * cd "/home/dev_scripts/scripts" && LOCK_FILE="/home/dev_scripts/scripts/.locks/organize-downloads.lock" "/home/dev_scripts/scripts/.venv/bin/python" -m scripts organize-downloads
+0 * * * * cd "/home/dev_scripts/scripts" && LOCK_FILE="/home/dev_scripts/scripts/.locks/organize-media.lock" "/home/dev_scripts/scripts/.venv/bin/python" -m scripts organize-media
 ```
 
 If the repository is installed elsewhere, update the `SCRIPTS_PROJECT`,
@@ -306,7 +306,7 @@ installing it.
 
 Python dependencies live in `pyproject.toml`.
 
-The media sync job also needs:
+The `organize-media` job also needs:
 
 - `ffmpeg`
 - `ffprobe`
@@ -386,7 +386,7 @@ The repository currently includes unit coverage for:
 - temp-file organization and destination routing
 - logger setup and file locking
 
-Some media-sync tests depend on local fixture files under `tests/data/sync_media_library`.
+Some `organize-media` tests depend on local fixture files under `tests/data/organize_media`.
 If that directory is missing, those fixture-dependent tests are skipped automatically.
 
 ## Known Limitations
@@ -410,7 +410,7 @@ If a job exits immediately:
 - Verify the configured directories exist.
 - Confirm the log directory is writable.
 
-If media sync fails:
+If `organize-media` fails:
 
 - Confirm `ffmpeg` and `ffprobe` are installed and on `PATH`.
 - Check the job log for verification or remuxing errors for the specific file.

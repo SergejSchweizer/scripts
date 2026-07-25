@@ -1,6 +1,6 @@
-"""Sync media files into the library and keep only English audio/subtitles.
+"""Organize media files into the library and keep only English audio/subtitles.
 
-This module is the workflow facade for the media sync feature. It coordinates
+This module is the workflow facade for the media organizer feature. It coordinates
 copying, stale-file cleanup, and stream filtering while the helper modules
 handle the filesystem, ffprobe, and ffmpeg details underneath. The filtering
 phase uses a checksum cache so already-verified files can be skipped on later
@@ -9,14 +9,14 @@ runs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.config.sync_media_library import (
-    SyncMediaLibraryConfig,
-    load_sync_media_library_config,
+from scripts.config.organize_media import (
+    OrganizeMediaConfig,
+    load_organize_media_config,
 )
 from scripts.utils.filesystem import sha256_file
 from scripts.utils.job import run_locked_job
@@ -24,15 +24,15 @@ from scripts.utils.media import (
     collect_relative_files,
     collect_relative_media_files,
     copy_file_with_metadata,
-    find_non_english_audio_subtitle_streams,
     filter_to_english_audio_and_subtitles,
+    find_non_english_audio_subtitle_streams,
     probe_streams,
     remove_empty_directories,
     remove_leftover_temp_files,
 )
 from scripts.utils.state import load_state, save_state
 from scripts.utils.verification_cache import (
-    DEFAULT_SYNC_UPDATE_POLICY,
+    DEFAULT_MEDIA_UPDATE_POLICY,
     VerificationState,
     VerifiedStateEntry,
     build_cache_validation_strategies,
@@ -57,8 +57,8 @@ class FilterStats:
 class MediaFilterProcessor:
     """Per-file processor for English-only stream filtering and cache updates."""
 
-    def __init__(self, config: SyncMediaLibraryConfig, *, logger: logging.Logger) -> None:
-        """Create a processor bound to one sync config and logger."""
+    def __init__(self, config: OrganizeMediaConfig, *, logger: logging.Logger) -> None:
+        """Create a processor bound to one organize-media config and logger."""
         self.config = config
         self.logger = logger
         self.previous_state = load_state(config.state_file)
@@ -133,8 +133,8 @@ class MediaFilterProcessor:
 
         try:
             streams = probe_streams(file_path)
-        except Exception as exc:  # noqa: BLE001
-            self.logger.exception("ffprobe failed for %s: %s", file_path, exc)
+        except Exception:
+            self.logger.exception("ffprobe failed for %s", file_path)
             self.stats.ffprobe_failures += 1
             return
 
@@ -238,8 +238,8 @@ class MediaFilterProcessor:
         self.stats.filtered += 1
         try:
             updated_streams = probe_streams(file_path)
-        except Exception as exc:  # noqa: BLE001
-            self.logger.exception("ffprobe failed while rechecking %s: %s", file_path, exc)
+        except Exception:
+            self.logger.exception("ffprobe failed while rechecking %s", file_path)
             self.stats.ffprobe_failures += 1
             return
 
@@ -265,13 +265,13 @@ class MediaFilterProcessor:
         )
 
 
-def sync_media_files(
-    config: SyncMediaLibraryConfig,
+def organize_media_files(
+    config: OrganizeMediaConfig,
     *,
     logger: logging.Logger,
 ) -> list[Path]:
-    """Run the copy-and-prune phase of the media sync facade."""
-    logger.info("Sync phase: scanning source and destination trees.")
+    """Run the copy-and-prune phase of the media organizer facade."""
+    logger.info("Copy phase: scanning source and destination trees.")
     # Previous state is used only for policy-aware copy decisions in this phase.
     previous_state = load_state(config.state_file)
     source_files = collect_relative_media_files(config.source_dir, config.extensions)
@@ -296,26 +296,26 @@ def sync_media_files(
 
         previous = previous_state.get(relpath)
         # Strategy object encapsulates "copy vs preserve" logic and reason codes.
-        decision = DEFAULT_SYNC_UPDATE_POLICY.decide(
+        decision = DEFAULT_MEDIA_UPDATE_POLICY.decide(
             relpath=relpath,
             source_path=source_path,
             dest_path=dest_path,
             previous=previous,
         )
         if decision.reason == "stat_match":
-            logger.info("Sync skip by stat match: %s", relpath)
+            logger.info("Copy skip by stat match: %s", relpath)
             continue
         if decision.reason == "preserve_filtered_verified_current_policy":
             logger.info(
-                "Sync skip to preserve filtered destination (verified + source not newer): %s",
+                "Copy skip to preserve filtered destination (verified + source not newer): %s",
                 relpath,
             )
             continue
         if not decision.should_copy:
-            logger.info("Sync skip by update policy (%s): %s", decision.reason, relpath)
+            logger.info("Copy skip by update policy (%s): %s", decision.reason, relpath)
             continue
 
-        logger.info("Sync stat mismatch; computing checksums: %s", relpath)
+        logger.info("Copy stat mismatch; computing checksums: %s", relpath)
         source_checksum = sha256_file(source_path)
         dest_checksum = sha256_file(dest_path)
         if source_checksum != dest_checksum:
@@ -323,7 +323,7 @@ def sync_media_files(
             copied_files.append(dest_path)
             logger.info("Updated changed file: %s", relpath)
         else:
-            logger.info("Sync skip by checksum match: %s", relpath)
+            logger.info("Copy skip by checksum match: %s", relpath)
 
     for relpath in sorted(dest_set - source_set):
         full_path = config.dest_dir / relpath
@@ -336,7 +336,7 @@ def sync_media_files(
         logger.info("Deleted empty directory: %s", removed_dir)
 
     logger.info(
-        "Sync phase summary: source=%s dest=%s copied_or_updated=%s",
+        "Copy phase summary: source=%s dest=%s copied_or_updated=%s",
         len(source_files),
         len(dest_files),
         len(copied_files),
@@ -345,7 +345,7 @@ def sync_media_files(
 
 
 def keep_only_english_audio_and_subtitles(
-    config: SyncMediaLibraryConfig,
+    config: OrganizeMediaConfig,
     *,
     logger: logging.Logger,
 ) -> None:
@@ -353,8 +353,8 @@ def keep_only_english_audio_and_subtitles(
     MediaFilterProcessor(config, logger=logger).run()
 
 
-def run_job(config: SyncMediaLibraryConfig, *, logger: logging.Logger) -> int:
-    """Run the media sync facade once and return an exit status."""
+def run_job(config: OrganizeMediaConfig, *, logger: logging.Logger) -> int:
+    """Run the media organizer facade once and return an exit status."""
     if not config.source_dir.exists():
         message = f"Error: source directory does not exist: {config.source_dir}"
         logger.error(message)
@@ -365,21 +365,21 @@ def run_job(config: SyncMediaLibraryConfig, *, logger: logging.Logger) -> int:
         logger.error(message)
         return 1
 
-    logger.info("Starting media sync from %s to %s", config.source_dir, config.dest_dir)
-    sync_start = time.perf_counter()
-    sync_media_files(config, logger=logger)
-    logger.info("Sync phase runtime: %.2f seconds", time.perf_counter() - sync_start)
+    logger.info("Starting media organizer from %s to %s", config.source_dir, config.dest_dir)
+    organize_start = time.perf_counter()
+    organize_media_files(config, logger=logger)
+    logger.info("Copy phase runtime: %.2f seconds", time.perf_counter() - organize_start)
 
     filter_start = time.perf_counter()
     keep_only_english_audio_and_subtitles(config, logger=logger)
     logger.info("Filter phase runtime: %.2f seconds", time.perf_counter() - filter_start)
-    logger.info("Media sync completed.")
+    logger.info("Media organizer completed.")
     return 0
 
 
 def main() -> int:
-    """Compose the media sync workflow from config, logging, and locking."""
-    config = load_sync_media_library_config()
+    """Compose the media organizer workflow from config, logging, and locking."""
+    config = load_organize_media_config()
     return run_locked_job(
         config,
         lambda logger: run_job(config, logger=logger),
