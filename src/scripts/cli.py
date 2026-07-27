@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     media_parser = subparsers.add_parser(
         "organize-media",
-        help="Organize media files into the media library and keep only English audio/subtitle streams.",
+        help="Organize media files into the media library and keep English, German, and Chinese audio tracks plus English subtitles.",
     )
     media_parser.set_defaults(handler=lambda args: organize_media_main())
 

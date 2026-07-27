@@ -10,6 +10,7 @@ from scripts.utils.media import (
     SubprocessMediaCommandAdapter,
     build_stream_map_args,
     filter_to_english_audio_and_subtitles,
+    find_disallowed_audio_subtitle_streams,
     probe_streams,
     remove_empty_directories,
 )
@@ -82,6 +83,9 @@ def test_filter_to_english_returns_true_when_already_clean(
         lambda _path: [
             MediaStream(index=0, codec_type="video", language=None),
             MediaStream(index=1, codec_type="audio", language="eng"),
+            MediaStream(index=2, codec_type="audio", language="deu"),
+            MediaStream(index=3, codec_type="audio", language="zho"),
+            MediaStream(index=4, codec_type="subtitle", language="en"),
         ],
     )
     assert filter_to_english_audio_and_subtitles(file_path, ffmpeg_threads=1)
@@ -163,9 +167,47 @@ def test_filter_to_english_returns_false_when_verify_probe_fails(
     assert not filter_to_english_audio_and_subtitles(file_path, ffmpeg_threads=1)
 
 
+def test_find_disallowed_audio_subtitle_streams_flags_only_blocked_streams() -> None:
+    streams = [
+        MediaStream(index=0, codec_type="video", language=None),
+        MediaStream(index=1, codec_type="audio", language="eng"),
+        MediaStream(index=2, codec_type="audio", language="deu"),
+        MediaStream(index=3, codec_type="audio", language="zho"),
+        MediaStream(index=4, codec_type="audio", language="rus"),
+        MediaStream(index=5, codec_type="subtitle", language="en"),
+        MediaStream(index=6, codec_type="subtitle", language="spa"),
+    ]
+
+    assert find_disallowed_audio_subtitle_streams(streams) == [4, 6]
+
+
 def test_build_stream_map_args_can_become_empty() -> None:
     streams = [MediaStream(index=1, codec_type="audio", language="rus")]
     assert build_stream_map_args(streams, excluded_indexes={1}) == []
+
+
+def test_build_stream_map_args_keeps_allowed_audio_and_english_subtitles() -> None:
+    streams = [
+        MediaStream(index=0, codec_type="video", language=None),
+        MediaStream(index=1, codec_type="audio", language="eng"),
+        MediaStream(index=2, codec_type="audio", language="deu"),
+        MediaStream(index=3, codec_type="audio", language="zho"),
+        MediaStream(index=4, codec_type="subtitle", language="en"),
+        MediaStream(index=5, codec_type="subtitle", language="spa"),
+    ]
+
+    assert build_stream_map_args(streams) == [
+        "-map",
+        "0:0",
+        "-map",
+        "0:1",
+        "-map",
+        "0:2",
+        "-map",
+        "0:3",
+        "-map",
+        "0:4",
+    ]
 
 
 def test_remove_empty_directories_skips_non_empty_and_removes_empty(tmp_path: Path) -> None:
