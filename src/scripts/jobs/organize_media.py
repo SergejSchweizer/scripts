@@ -1,4 +1,4 @@
-"""Organize media files into the library and keep only English audio/subtitles.
+"""Organize media files into the library and keep allowed audio plus English subtitles.
 
 This module is the workflow facade for the media organizer feature. It coordinates
 copying, stale-file cleanup, and stream filtering while the helper modules
@@ -25,7 +25,7 @@ from scripts.utils.media import (
     collect_relative_media_files,
     copy_file_with_metadata,
     filter_to_english_audio_and_subtitles,
-    find_non_english_audio_subtitle_streams,
+    find_disallowed_audio_subtitle_streams,
     probe_streams,
     remove_empty_directories,
     remove_leftover_temp_files,
@@ -50,12 +50,12 @@ class FilterStats:
     ffprobe_failures: int = 0
     filtered: int = 0
     filter_failures: int = 0
-    remaining_non_english: int = 0
+    remaining_disallowed: int = 0
     newly_verified_clean: int = 0
 
 
 class MediaFilterProcessor:
-    """Per-file processor for English-only stream filtering and cache updates."""
+    """Per-file processor for audio allowlist and subtitle filtering updates."""
 
     def __init__(self, config: OrganizeMediaConfig, *, logger: logging.Logger) -> None:
         """Create a processor bound to one organize-media config and logger."""
@@ -74,7 +74,7 @@ class MediaFilterProcessor:
         )
         media_files = collect_relative_media_files(self.config.dest_dir, self.config.extensions)
         self.logger.info(
-            "Checking %s media file(s) for non-English audio/subtitle streams.",
+            "Checking %s media file(s) for disallowed audio/subtitle streams.",
             len(media_files),
         )
 
@@ -88,7 +88,7 @@ class MediaFilterProcessor:
             (
                 "Filter phase summary: media_files=%s skipped_verified=%s "
                 "newly_verified_clean=%s filtered=%s "
-                "ffprobe_failures=%s filter_failures=%s remaining_non_english=%s"
+                "ffprobe_failures=%s filter_failures=%s remaining_disallowed=%s"
             ),
             len(media_files),
             self.stats.skipped_verified,
@@ -96,7 +96,7 @@ class MediaFilterProcessor:
             self.stats.filtered,
             self.stats.ffprobe_failures,
             self.stats.filter_failures,
-            self.stats.remaining_non_english,
+            self.stats.remaining_disallowed,
         )
         self.logger.info("Filter phase: saving state to %s", self.config.state_file)
         save_state(self.config.state_file, self.next_state)
@@ -138,8 +138,8 @@ class MediaFilterProcessor:
             self.stats.ffprobe_failures += 1
             return
 
-        non_english_indexes = find_non_english_audio_subtitle_streams(streams)
-        if not non_english_indexes:
+        disallowed_indexes = find_disallowed_audio_subtitle_streams(streams)
+        if not disallowed_indexes:
             if current_checksum is None:
                 current_checksum = sha256_file(file_path)
             self._record_state_entry(
@@ -153,7 +153,7 @@ class MediaFilterProcessor:
             self.stats.newly_verified_clean += 1
             return
 
-        self._filter_non_english_streams(relpath, file_path, non_english_indexes)
+        self._filter_disallowed_streams(relpath, file_path, disallowed_indexes)
 
     def _record_state_entry(self, relpath: str, entry: VerifiedStateEntry) -> None:
         """Persist one verified entry immediately for restart-safe progress."""
@@ -214,17 +214,17 @@ class MediaFilterProcessor:
         )
         return True
 
-    def _filter_non_english_streams(
+    def _filter_disallowed_streams(
         self,
         relpath: str,
         file_path: Path,
-        non_english_indexes: list[int],
+        disallowed_indexes: list[int],
     ) -> None:
         """Filter one file and record verification results when filtering converges."""
         self.logger.info(
-            "Filtering %s to remove non-English audio/subtitle streams. First stream: %s",
+            "Filtering %s to remove disallowed audio/subtitle streams. First stream: %s",
             file_path,
-            non_english_indexes[0],
+            disallowed_indexes[0],
         )
         if not filter_to_english_audio_and_subtitles(
             file_path,
@@ -243,8 +243,8 @@ class MediaFilterProcessor:
             self.stats.ffprobe_failures += 1
             return
 
-        remaining_non_english = find_non_english_audio_subtitle_streams(updated_streams)
-        if not remaining_non_english:
+        remaining_disallowed = find_disallowed_audio_subtitle_streams(updated_streams)
+        if not remaining_disallowed:
             updated_stat = file_path.stat()
             self._record_state_entry(
                 relpath,
@@ -257,11 +257,11 @@ class MediaFilterProcessor:
             self.logger.info("Updated file: %s", file_path)
             return
 
-        self.stats.remaining_non_english += 1
+        self.stats.remaining_disallowed += 1
         self.logger.info(
-            "Updated file: %s. Remaining non-English stream(s): %s",
+            "Updated file: %s. Remaining disallowed stream(s): %s",
             file_path,
-            ",".join(str(index) for index in remaining_non_english),
+            ",".join(str(index) for index in remaining_disallowed),
         )
 
 

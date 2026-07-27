@@ -162,7 +162,7 @@ def test_organize_media_keep_only_handles_probe_and_recheck_exceptions(
         lambda path: (
             (_ for _ in ()).throw(RuntimeError("probe fail"))
             if path == first
-            else [MediaStream(index=0, codec_type="audio", language="rus")]
+            else [MediaStream(index=0, codec_type="audio", language="deu")]
         ),
     )
     monkeypatch.setattr(
@@ -170,7 +170,7 @@ def test_organize_media_keep_only_handles_probe_and_recheck_exceptions(
         lambda file_path, ffmpeg_threads, logger=None: True,
     )
     monkeypatch.setattr(
-        "scripts.jobs.organize_media.find_non_english_audio_subtitle_streams",
+        "scripts.jobs.organize_media.find_disallowed_audio_subtitle_streams",
         lambda streams: [0],
     )
     monkeypatch.setattr(
@@ -217,7 +217,7 @@ def test_organize_media_keep_only_marks_clean_files_in_state(
         lambda _path: [MediaStream(index=0, codec_type="audio", language="eng")],
     )
     monkeypatch.setattr(
-        "scripts.jobs.organize_media.find_non_english_audio_subtitle_streams",
+        "scripts.jobs.organize_media.find_disallowed_audio_subtitle_streams",
         lambda _streams: [],
     )
     monkeypatch.setattr(

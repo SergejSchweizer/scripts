@@ -4,7 +4,7 @@ Python automation for NAS workflows.
 
 This repository contains three NAS commands:
 
-- `organize-media`: mirror media into a library and filter non-English streams
+- `organize-media`: mirror media into a library and keep English, German, and Chinese audio tracks plus English subtitles
 - `organize-fotos`: sort temporary photos and videos into dated folders
 - `organize-downloads`: sort temporary downloads into dated folders
 
@@ -147,7 +147,7 @@ Stream filtering internals (`organize-media`):
 2. For each destination media file, it checks whether the cached state is still valid by size and `mtime_ns`.
 3. If the cache entry is valid, the file is skipped immediately (no `ffprobe`, no `ffmpeg`).
 4. A `sha256` checksum is computed only when needed for cache reconciliation (not unconditionally).
-5. If probing shows only English audio/subtitle streams (`eng`/`en`), the file is marked verified and no remux is executed.
+5. If probing shows only allowed audio streams (`eng`/`en`, `de`/`deu`/`ger`, `zh`/`zho`/`chi`) and English subtitles, the file is marked verified and no remux is executed.
 6. If non-English streams exist, the filter runs in iterative passes with a maximum of 20 passes per file.
 7. In each pass, exactly one non-English stream is selected (the first matching stream index) and excluded from mapping.
 8. `ffmpeg` remuxes with `-c copy` into `.scripts_tmp.<ext>` so streams are copied without re-encoding.

@@ -26,6 +26,10 @@ class MediaStream:
     language: str | None
 
 
+ALLOWED_AUDIO_LANGUAGE_CODES = {"eng", "en", "de", "deu", "ger", "zh", "zho", "chi"}
+ALLOWED_SUBTITLE_LANGUAGE_CODES = {"eng", "en"}
+
+
 class MediaCommandAdapter(Protocol):
     """Port interface for ffprobe/ffmpeg command execution."""
 
@@ -164,20 +168,30 @@ def probe_streams(
     return streams
 
 
-def is_english_language(language: str | None) -> bool:
-    """Decide whether a language tag belongs to the English-only policy."""
+def is_allowed_audio_language(language: str | None) -> bool:
+    """Decide whether an audio language tag belongs to the allowlist."""
     if language is None:
         return False
-    return language.lower() in {"eng", "en"}
+    return language.lower() in ALLOWED_AUDIO_LANGUAGE_CODES
 
 
-def find_non_english_audio_subtitle_streams(streams: list[MediaStream]) -> list[int]:
-    """Identify streams that violate the English-only filtering policy."""
+def is_allowed_subtitle_language(language: str | None) -> bool:
+    """Decide whether a subtitle language tag is allowed by policy."""
+    if language is None:
+        return False
+    return language.lower() in ALLOWED_SUBTITLE_LANGUAGE_CODES
+
+
+def find_disallowed_audio_subtitle_streams(streams: list[MediaStream]) -> list[int]:
+    """Identify streams that violate the audio/subtitle filtering policy."""
     indexes: list[int] = []
     for stream in streams:
         if stream.codec_type not in {"audio", "subtitle"}:
             continue
-        if not is_english_language(stream.language):
+        if stream.codec_type == "audio" and not is_allowed_audio_language(stream.language):
+            indexes.append(stream.index)
+            continue
+        if stream.codec_type == "subtitle" and not is_allowed_subtitle_language(stream.language):
             indexes.append(stream.index)
     return indexes
 
@@ -195,7 +209,9 @@ def build_stream_map_args(
     for stream in streams:
         if stream.index in excluded_indexes:
             continue
-        if stream.codec_type in {"audio", "subtitle"} and not is_english_language(stream.language):
+        if stream.codec_type == "audio" and not is_allowed_audio_language(stream.language):
+            continue
+        if stream.codec_type == "subtitle" and not is_allowed_subtitle_language(stream.language):
             continue
         map_args.extend(["-map", f"0:{stream.index}"])
     return map_args
@@ -227,10 +243,12 @@ def filter_to_english_audio_and_subtitles(
     logger: logging.Logger | None = None,
     adapter: MediaCommandAdapter | None = None,
 ) -> bool:
-    """Remove non-English audio/subtitle streams and verify each pass.
+    """Remove disallowed audio streams and non-English subtitles, verifying each pass.
 
     Behavior:
-    - Removes one non-English audio/subtitle stream per pass.
+    - Keeps English, German, and Chinese audio streams.
+    - Keeps English subtitles only.
+    - Removes one disallowed stream per pass.
     - Probes temporary output before replacing the original file.
     - Logs removed stream details as ``index:codec_type:language``.
     """
@@ -245,13 +263,13 @@ def filter_to_english_audio_and_subtitles(
 
     for _ in range(max_passes):
         streams = probe(file_path)
-        non_english_indexes = find_non_english_audio_subtitle_streams(streams)
-        if not non_english_indexes:
+        disallowed_indexes = find_disallowed_audio_subtitle_streams(streams)
+        if not disallowed_indexes:
             if logger is not None:
-                logger.info("No non-English audio/subtitle streams found for %s", file_path)
+                logger.info("No disallowed audio/subtitle streams found for %s", file_path)
             return True
 
-        stream_to_remove = non_english_indexes[0]
+        stream_to_remove = disallowed_indexes[0]
         stream_to_remove_details = next(
             (stream for stream in streams if stream.index == stream_to_remove),
             None,
@@ -288,17 +306,17 @@ def filter_to_english_audio_and_subtitles(
 
         if logger is not None:
             logger.info(
-                "Verified audio tracks for %s: %s",
+                "Verified allowed audio tracks for %s: %s",
                 file_path,
                 format_audio_streams(verified_streams),
             )
 
-        remaining_non_english = find_non_english_audio_subtitle_streams(verified_streams)
-        if len(remaining_non_english) >= len(non_english_indexes):
+        remaining_disallowed = find_disallowed_audio_subtitle_streams(verified_streams)
+        if len(remaining_disallowed) >= len(disallowed_indexes):
             temp_file.unlink(missing_ok=True)
             if logger is not None:
                 logger.error(
-                    "Verification failed for %s. Non-English stream count did not decrease.",
+                    "Verification failed for %s. Disallowed stream count did not decrease.",
                     file_path,
                 )
             return False
@@ -306,7 +324,7 @@ def filter_to_english_audio_and_subtitles(
         temp_file.replace(file_path)
         if logger is not None:
             logger.info(
-                "Removed non-English audio/subtitle stream from %s: %s",
+                "Removed disallowed audio/subtitle stream from %s: %s",
                 file_path,
                 (
                     format_stream(stream_to_remove_details)
@@ -315,14 +333,14 @@ def filter_to_english_audio_and_subtitles(
                 ),
             )
 
-        if not remaining_non_english:
+        if not remaining_disallowed:
             return True
 
         if logger is not None:
             logger.info(
-                "Continuing filtering for %s. Remaining non-English stream(s): %s",
+                "Continuing filtering for %s. Remaining disallowed stream(s): %s",
                 file_path,
-                ",".join(str(index) for index in remaining_non_english),
+                ",".join(str(index) for index in remaining_disallowed),
             )
 
     temp_file.unlink(missing_ok=True)

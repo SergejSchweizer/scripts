@@ -21,7 +21,7 @@ from scripts.utils.media import (
     collect_relative_files,
     collect_relative_media_files,
     filter_to_english_audio_and_subtitles,
-    find_non_english_audio_subtitle_streams,
+    find_disallowed_audio_subtitle_streams,
     format_audio_streams,
 )
 from scripts.utils.verification_cache import (
@@ -237,34 +237,41 @@ def test_cache_validation_strategy_factory_supports_known_modes() -> None:
     assert len(build_cache_validation_strategies("stat_then_checksum")) == 2
 
 
-def test_find_non_english_audio_subtitle_streams_returns_matching_indexes() -> None:
+def test_find_disallowed_audio_subtitle_streams_returns_matching_indexes() -> None:
     streams = [
         MediaStream(index=0, codec_type="video", language=None),
         MediaStream(index=1, codec_type="audio", language="eng"),
-        MediaStream(index=2, codec_type="audio", language="rus"),
-        MediaStream(index=3, codec_type="subtitle", language="spa"),
-        MediaStream(index=4, codec_type="subtitle", language="en"),
+        MediaStream(index=2, codec_type="audio", language="deu"),
+        MediaStream(index=3, codec_type="audio", language="zho"),
+        MediaStream(index=4, codec_type="audio", language="rus"),
+        MediaStream(index=5, codec_type="subtitle", language="spa"),
+        MediaStream(index=6, codec_type="subtitle", language="en"),
     ]
 
-    assert find_non_english_audio_subtitle_streams(streams) == [2, 3]
+    assert find_disallowed_audio_subtitle_streams(streams) == [4, 5]
 
 
 def test_build_stream_map_args_keeps_only_english_audio_and_subtitles() -> None:
     streams = [
         MediaStream(index=0, codec_type="video", language=None),
         MediaStream(index=1, codec_type="audio", language="eng"),
-        MediaStream(index=2, codec_type="audio", language="rus"),
-        MediaStream(index=3, codec_type="subtitle", language="en"),
-        MediaStream(index=4, codec_type="subtitle", language="spa"),
+        MediaStream(index=2, codec_type="audio", language="deu"),
+        MediaStream(index=3, codec_type="audio", language="zho"),
+        MediaStream(index=4, codec_type="subtitle", language="en"),
+        MediaStream(index=5, codec_type="subtitle", language="spa"),
     ]
 
-    assert build_stream_map_args(streams, excluded_indexes={2}) == [
+    assert build_stream_map_args(streams) == [
         "-map",
         "0:0",
         "-map",
         "0:1",
         "-map",
+        "0:2",
+        "-map",
         "0:3",
+        "-map",
+        "0:4",
     ]
 
 
@@ -763,10 +770,10 @@ def test_filter_to_english_audio_and_subtitles_verifies_output_before_replacing(
 
     assert file_path.read_text(encoding="utf-8") == "filtered"
     log_text = log_file.read_text(encoding="utf-8")
-    assert "Removed non-English audio/subtitle stream" in log_text
+    assert "Removed disallowed audio/subtitle stream" in log_text
     assert "2:audio:rus" in log_text
     assert "Continuing filtering for" in log_text
-    assert "Verified audio tracks for" in log_text
+    assert "Verified allowed audio tracks for" in log_text
 
 
 def test_format_audio_streams_renders_audio_indexes_and_languages() -> None:
@@ -841,7 +848,7 @@ def test_filter_to_english_audio_and_subtitles_rejects_unverified_output(
         handler.flush()
 
     assert file_path.read_text(encoding="utf-8") == "original"
-    assert "Non-English stream count did not decrease" in log_file.read_text(encoding="utf-8")
+    assert "Disallowed stream count did not decrease" in log_file.read_text(encoding="utf-8")
 
 
 def test_filter_to_english_audio_and_subtitles_handles_stream_index_renumbering(
